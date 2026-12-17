@@ -1,21 +1,21 @@
 # Эта инструкция говорит GitHub, как собрать приложение для Android (APK).
-# Запускается сама при каждой загрузке файлов в репозиторий
-# или вручную: вкладка Actions -> Build APK -> Run workflow.
+# Запускается сама при загрузке файлов или вручную: Actions -> Build APK -> Run workflow.
+# Нужен только файл игры index.html (в любой папке репозитория).
+# Этот файл build.yml должен лежать по пути .github/workflows/build.yml в корне репозитория.
 name: Build APK
 
 on:
   push:
-    branches: [main, master]
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      # 1. Скачиваем файлы проекта
+      # 1. Скачиваем файлы репозитория
       - uses: actions/checkout@v4
 
-      # 2. Ставим Node.js и Java (нужны для сборки)
+      # 2. Ставим Node.js и Java
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -24,33 +24,66 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      # 3. Ставим Capacitor (оболочка, которая превращает сайт в приложение)
+      # 3. Ищем игру (index.html) и готовим рабочую папку build
+      - name: Prepare project
+        run: |
+          SRC=$(find . -name index.html -not -path "*/node_modules/*" -not -path "./build/*" | head -1)
+          echo "Нашёл игру: $SRC"
+          test -n "$SRC" || { echo "Не найден index.html. Загрузи файл игры в репозиторий."; exit 1; }
+          mkdir -p build/www
+          cp "$SRC" build/www/index.html
+          cat > build/package.json <<'EOF'
+          {
+            "name": "kubkovaya-arena",
+            "version": "1.0.0",
+            "private": true,
+            "dependencies": {
+              "@capacitor/android": "^6.1.2",
+              "@capacitor/cli": "^6.1.2",
+              "@capacitor/core": "^6.1.2"
+            }
+          }
+          EOF
+          cat > build/capacitor.config.json <<'EOF'
+          {
+            "appId": "com.kubarena.game",
+            "appName": "Кубковая арена",
+            "webDir": "www",
+            "backgroundColor": "#14206b"
+          }
+          EOF
+
+      # 4. Ставим Capacitor (превращает сайт в приложение)
       - name: Install dependencies
+        working-directory: build
         run: npm install
 
-      # 4. Создаём Android-проект. Игра берётся из папки www/index.html
+      # 5. Создаём Android-проект
       - name: Add Android project
+        working-directory: build
         run: npx cap add android
 
-      # 5. Делаем приложение горизонтальным и на весь экран
+      # 6. Делаем приложение горизонтальным и на весь экран
       - name: Landscape and fullscreen
+        working-directory: build
         run: |
           sed -i 's/<activity /<activity android:screenOrientation="sensorLandscape" /' android/app/src/main/AndroidManifest.xml
           sed -i 's#<item name="android:background">@null</item>#<item name="android:background">@null</item><item name="android:windowFullscreen">true</item><item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>#' android/app/src/main/res/values/styles.xml
 
-      # 6. Кладём игру внутрь Android-проекта
+      # 7. Кладём игру внутрь Android-проекта
       - name: Sync web files
+        working-directory: build
         run: npx cap sync android
 
-      # 7. Собираем APK (пробная подпись, ключи не нужны)
+      # 8. Собираем APK (пробная подпись, ключи не нужны)
       - name: Build debug APK
+        working-directory: build/android
         run: |
-          cd android
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
-      # 8. Выкладываем готовый файл: Actions -> нужный запуск -> Artifacts
+      # 9. Готовый файл: Actions -> нужный запуск -> внизу Artifacts
       - uses: actions/upload-artifact@v4
         with:
           name: kubkovaya-arena-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: build/android/app/build/outputs/apk/debug/app-debug.apk
