@@ -681,3 +681,15 @@ jobs:
           boG/NKcQ0lcXqRhEGD3PpbuzPII/8D+4I8r0NvUaY5fNnIwxW7SLe/udyiU2yC/cSkdRrfK1vptGScU3LLJfX4M5sovpDPwceMVU
           MnZVA9cPPlejdEA9WXn5aUCOS3c44bQBFxIls8Swsz5FwyZBbMg3M3bcsI5jGC58+SMJmZibfDxzNCFfKx6I+XZO4F2fS9W9+l2g
           Bx+EDeaQVnMg9jbjdlbUmnM+S8TVPEFB4eH9f
+                # 6. Собираем APK
+      - name: Build APK
+        working-directory: build/android
+        run: ./gradlew assembleDebug
+
+      # 7. Сохраняем APK в Artifacts (появится на странице сборки)
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: kubkovaya-arena-apk
+          path: build/android/app/build/outputs/apk/debug/app-debug.apk
+
